@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Sharing Application</title>
+
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/dist/leaflet.css">
+	<script type="importmap">
+		{"imports": {"leaflet": "https://cdn.jsdelivr.net/npm/leaflet@2.0.0-beta.6/src/Leaflet.js"}}
+	</script>
+
+</head>
+<body>
+    <style>
+        body {
+            background-color: black;
+            color: white;
+        }
+    </style>
+
+
+    <script src = 'socket.io/socket.io.js'></script>
+    <script>
+        const socket = io();
+    </script>
+
+
+    <div id="map" style="height: 700px; width: 100%;"></div>
+	<script type="module">
+		import { LeafletMap, TileLayer, Marker } from 'leaflet';
+
+        // Map to store remote markers by user ID
+        const remoteMarker = new Map();
+        socket.on('server:location:update', (data) => {
+            const { id, latitude, longitude } = data;
+
+            if (!remoteMarker.has(id)) {
+                const marker = new Marker([latitude, longitude]);
+                marker.addTo(map).bindPopup(`User ${id} is here!`);
+                remoteMarker.set(id, marker);
+            } 
+            else {
+                const existingMarker = remoteMarker.get(id);
+                existingMarker.setLatLng([latitude, longitude]);
+            }
+        });
+
+
+        const map = new LeafletMap('map').setView([51.505, -0.09], 13);
+
+        new TileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(map);
+
+
+
+        function getUserCurrentLocation() {
+            return new Promise((resolve, reject) => {
+                
+            if ('geolocation' in navigator) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        console.log(`Got User's location:`, position);
+                        const latitude = position.coords.latitude;
+                        const longitude = position.coords.longitude;
+                        resolve({latitude, longitude});
+                    },
+                    (error) => {
+                        reject(error);
+                    }
+                )
+            } else {
+                alert('Geolocation is not supported by this browser.');
+            }
+        });
+    }
+
+    let myCurrentLocationMarker = null;
+
+    async function main() {
+        setInterval(async () => {
+            const { latitude, longitude } = await getUserCurrentLocation();
+            socket.emit('client:location:update', { latitude, longitude });
+
+            if (!myCurrentLocationMarker) {
+                myCurrentLocationMarker = new Marker([latitude, longitude]).addTo(map)
+                    .bindPopup('You are here!');
+            } else {
+                myCurrentLocationMarker.setLatLng([latitude, longitude]);
+            }
+        }, 10 * 1000);
+    }
+
+    window.addEventListener('load', main);
+	</script>
+</body>
+</html>
